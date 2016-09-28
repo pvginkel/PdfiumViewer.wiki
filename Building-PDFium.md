@@ -32,6 +32,13 @@ is_official_build = true
 is_debug = false
 ```
 
+If you don't want to include V8, or need Windows XP compatible libraries, also include the following flags:
+
+```
+pdf_enable_xfa = false
+pdf_enable_v8 = false
+```
+
 This will update the Ninja scripts and will generate a few thousand error messages. Ignore those.
 
 Then, build the `pdfium.dll` library:
@@ -50,6 +57,13 @@ is_component_build = false
 is_official_build = true
 is_debug = false
 target_cpu = "x86"
+```
+
+Again, if you don't want to include V8, or need Windows XP compatible libraries, also include the following flags:
+
+```
+pdf_enable_xfa = false
+pdf_enable_v8 = false
 ```
 
 Then, follow the same steps as for the x64 build to get the x86 `pdfium.dll` file.
