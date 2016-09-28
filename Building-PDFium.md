@@ -15,6 +15,14 @@ is_debug = false
 
 This will update the Ninja scripts and will generate a few thousand error messages. Ignore those.
 
+The file `public\fpdfview.h` needs to be changed. The reason for this is that the Ninja compilation is done with the `FPDFSDK_EXPORTS` define unset, but we need exports. To fix this, in the header file go to the line `#define STDCALL` (i.e. the one after the `#else` for when `FPDFSDK_EXPORTS` is defined) and change it to:
+
+```
+#define STDCALL __stdcall
+```
+
+This will ensure that name mangling is correct after the DLL is generated that does have the exports.
+
 After the scripts have been generated, a build can be started. To get the correct dependencies, easiest is to build `pdfium_test`:
 
 ```
