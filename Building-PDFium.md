@@ -1,82 +1,53 @@
-To build PDFium for Windows, you need Visual Studio.
+_Google changed their build system (again?), so new instructions._
 
-The PDFium source code does not have project files for Visual Studio. The full instructions
-to get to a project you can open in Visual Studio, you need to follow the steps at
-https://code.google.com/p/pdfium/wiki/Build.
+The Pdfium project has instructions on how to get a build system up and running. These are located on https://pdfium.googlesource.com/pdfium/. To start, follow these steps until you get to `gn args` option. To build Pdfium as a DLL for PdfiumViewer, we need to use a specific configuration. These instructions expect the `repo` folder to be at `C:\Projects\Pdfium\repo` with a sub direction `pdfium` for the Pdfium source. If you use a different folder, paths in the `PdfiumWrapper` project will need to be updated.
 
-One addition to the instructions on the website is that the `build\gyp_pdfium` command is a
-Python script. To execute this, execute `python build\gyp_pdfium`. Also, one of the projects
-require the Python executable to be in the `PATH`. `depot_tools` has a Python which can be
-used for this. The build scripts have changed to use Ninja by default. To change this,
-execute `set GYP_GENERATORS=msvs` before you run `gyp_pdfium`. To create the 64-bit versions
-of the project, call `python build/gyp_pdfium -D target_arch=x64`.
+These instructions describe how to get an x64 and x86 build. This requires a 64-bit machine to complete.
 
-After this, you can open the `all.sln` solution from the `build` directory. The project
-is configured to create static libraries. However, we need a dynamic library for PdfiumViewer.
-To have it generate a dynamic library, the following changes must be made to the configuration
-of the `pdfium` project:
-
-* Before opening the project properties, first set the Configuration to Release;
-
-* In the General tab, Configuration Type must be set to Dynamic Library (.dll);
-
-* In the C/C++ | General tab, the Additional Include Directories must get the extra directory
-  `v8`. The full value should become `third_party\freetype\include;v8;v8\include;%(AdditionalIncludeDirectories)`;
-
-* In the C/C++ | Preprocessor tab, the Preprocessor Definition `FPDFSDK_EXPORTS` must be
-  added to have the DLL export the correct symbols;
-
-* In the Linker | Input tab, the Additional Dependencies must be set to. This dialog appears
-  after you've saved and re-opened the project configuration:
+First, we start with a x64 build; the default. Follow the instructions referenced above and run `gn args .`, and enter the following configuration:
 
 ```
-kernel32.lib
-user32.lib
-advapi32.lib
-gdi32.lib
-winmm.lib
-$(OutDir)\lib\bigint.lib
-$(OutDir)\lib\fdrm.lib
-$(OutDir)\lib\formfiller.lib
-$(OutDir)\lib\fpdfapi.lib
-$(OutDir)\lib\fpdfdoc.lib
-$(OutDir)\lib\fpdftext.lib
-$(OutDir)\lib\fx_agg.lib
-$(OutDir)\lib\fx_freetype.lib
-$(OutDir)\lib\fx_lcms2.lib
-$(OutDir)\lib\fx_libopenjpeg.lib
-$(OutDir)\lib\fx_zlib.lib
-$(OutDir)\lib\fxcodec.lib
-$(OutDir)\lib\fxcrt.lib
-$(OutDir)\lib\fxedit.lib
-$(OutDir)\lib\fxge.lib
-$(OutDir)\lib\icui18n.lib
-$(OutDir)\lib\icuuc.lib
-$(OutDir)\lib\javascript.lib
-$(OutDir)\lib\libjpeg.lib
-$(OutDir)\lib\pdfwindow.lib
-$(OutDir)\lib\test_support.lib
-$(OutDir)\lib\v8_base_0.lib
-$(OutDir)\lib\v8_base_1.lib
-$(OutDir)\lib\v8_base_2.lib
-$(OutDir)\lib\v8_base_3.lib
-$(OutDir)\lib\v8_libbase.lib
-$(OutDir)\lib\v8_libplatform.lib
-$(OutDir)\lib\v8_nosnapshot.lib
+pdf_is_standalone = true
+is_component_build = false
+is_official_build = true
+is_debug = false
 ```
 
-* A few methods need to be added to allow Pdfium to correctly initialize Pdfium. This file can
-  be found in the `Contrib` directory and must be copied to the `pdfium\fpdfsdk\src` directory.
-  After the file has been copied, it must be added to the project by right clicking on the `src`
-  directory in the `pdfium` project and then choosing Add | Existing item. Select the copied source file
-  and add it to the project.
+This will update the Ninja scripts and will generate a few thousand error messages. Ignore those.
 
-You may have to run the build a few times because the dependencies don't appear to be resolved
-correctly. For me, the second time the build completes successfully.
+After the scripts have been generated, a build can be started. To get the correct dependencies, easiest is to build `pdfium_test`:
 
-After you've made these changes and compiled the solution, you will get a valid DLL
-which can be copied into the "Libraries/Pdfium" directory of the project.
+```
+ninja pdfium_test
+```
 
-To build the 64-bit version of the Pdfium library, re-run `gyp_pdfium` with the target architecture
-set as described above. The steps to update the project configuration explained above need to be
-performed again because they are dependent on the platform.
+After this build completes, open the `PdfiumWrapper` project that's part of the `PdfiumViewer` source code and build the release x64 version. This will generate a `pdfium.dll` file.
+
+To get the x86 version, follow the steps above, but instead enter the following arguments when running `gn args .`:
+
+```
+pdf_is_standalone = true
+is_component_build = false
+is_official_build = true
+is_debug = false
+target_cpu = "x86"
+```
+
+Then, build the release x86 version of the PdfiumWrapper projct.
+
+# The PdfiumWrapper project
+
+The PdfiumWrapper project is there to fix a few issues:
+
+* We need some code made part of the DLL. These code is used by the .NET library to correctly initialize Pdfium;
+* The Pdfium repository does not contain a build script to build a DLL. The PdfiumWrapper project however does build a DLL.
+
+The PdfiumWrapper, besides being configured to build a DLL, has a number of references into the Pdfium repository. These were obtained from the `pdfium_test.ninja` file in `obj\samples` in the Pdfium repository directory. Specifically:
+
+* The `include_dirs` parameter is used to define the include directories. These are translated to absolute paths;
+* The `build ... link` parameter is used to define the linked libraries. All of them except for the ones that pertain to testing are included using absolute paths;
+* The `libs` parameter is also used to define linked libraries.
+
+Note that the `pdfium_test.ninja` script differs for x64 and x86 builds.
+
+This setup is quite fragile. Whenever a new source file is added, so a new `.obj` is generated, the PdfiumWrapper project will have to be updated. So, before you do a compilation, make sure you update the paths as described above.
